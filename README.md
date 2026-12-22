@@ -4,7 +4,7 @@
 
 # Flickr
 
-**An honest, minimalist network speed test app for Android built with Flutter — measured against neutral servers your ISP doesn't control.**
+**An honest, minimalist network speed test app for Android built with Flutter, measured against neutral servers your ISP doesn't control.**
 
 [![Latest Release](https://img.shields.io/github/v/release/lewynj/Flickr?style=for-the-badge&label=Release&color=2EA043)](https://github.com/lewynj/Flickr/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/lewynj/Flickr/total?style=for-the-badge&label=Downloads&color=1F6FEB)](https://github.com/lewynj/Flickr/releases)
@@ -46,13 +46,13 @@ Tap the button below to download the latest **Flickr** Android APK, or browse al
 
 ## Highlights
 
-- **Real-Time Speed Gauge** — Custom animated iOS-style gauge (`lib/ui/widgets/speed_gauge.dart`) tracking ~10 s sustained download and upload transfers live.
-- **Unbiased Measurement Backends** — Pure-Dart modular engine (`lib/engine/`) supporting **M-Lab NDT7** (default) and **Cloudflare** (selectable, with automatic fallback).
-- **Idle & Loaded Latency (Bufferbloat)** — 20 idle probes with server processing time subtracted via `Server-Timing`, plus active probing during transfer graded **A+ to F** to reflect real-world call and gaming responsiveness.
-- **Packet Loss & Network Metadata** — Reports TCP retransmission rates (M-Lab) or unanswered probes (Cloudflare), along with ISP, public IP, and server location.
-- **Private On-Device History** — Local test history (`lib/ui/history_screen.dart`) with averages and detailed per-run breakdowns — never uploaded or shared.
-- **Customizable Experience** — Clean settings screen (`lib/ui/settings_screen.dart`) with backend selection, **Mbps / MB/s** units, and **Light, Dark, or System** appearance.
-- **Standalone CLI Runner** — Run the exact same measurement engine directly from your terminal (`tool/speedtest_cli.dart`) without launching the Flutter UI.
+- **Real-Time Speed Gauge:** Custom animated iOS-style gauge (`lib/ui/widgets/speed_gauge.dart`) tracking ~10 s sustained download and upload transfers live.
+- **Unbiased Measurement Backends:** Pure-Dart modular engine (`lib/engine/`) supporting **M-Lab NDT7** (default) and **Cloudflare** (selectable, with automatic fallback).
+- **Idle & Loaded Latency (Bufferbloat):** 20 idle probes with server processing time subtracted via `Server-Timing`, plus active probing during transfer graded **A+ to F** to reflect real-world call and gaming responsiveness.
+- **Packet Loss & Network Metadata:** Reports TCP retransmission rates (M-Lab) or unanswered probes (Cloudflare), along with ISP, public IP, and server location.
+- **Private On-Device History:** Local test history (`lib/ui/history_screen.dart`) with averages and detailed per-run breakdowns, never uploaded or shared.
+- **Customizable Experience:** Clean settings screen (`lib/ui/settings_screen.dart`) with backend selection, **Mbps / MB/s** units, and **Light, Dark, or System** appearance.
+- **Standalone CLI Runner:** Run the exact same measurement engine directly from your terminal (`tool/speedtest_cli.dart`) without launching the Flutter UI.
 
 ---
 
@@ -132,4 +132,4 @@ tool/
 
 ## License
 
-This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
+This project is licensed under the **MIT License**. See the [LICENSE](LICENSE) file for details.
