@@ -109,7 +109,7 @@ class SettingsScreen extends StatelessWidget {
                     children: const [
                       CupertinoListTile(
                         title: Text('Version'),
-                        additionalInfo: Text('1.0.0'),
+                        additionalInfo: Text('1.1.0'),
                       ),
                       CupertinoListTile(
                         title: Text('Source'),
