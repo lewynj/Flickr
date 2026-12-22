@@ -4,7 +4,7 @@
 
 # Flickr
 
-**A fast, minimalist network speed test app for Android built with Flutter, featuring real-time throughput measurement, latency probing, test history, and selectable backends.**
+**An honest, minimalist network speed test app for Android built with Flutter — measured against neutral servers your ISP doesn't control.**
 
 [![Latest Release](https://img.shields.io/github/v/release/lewynj/Flickr?style=for-the-badge&label=Release&color=2EA043)](https://github.com/lewynj/Flickr/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/lewynj/Flickr/total?style=for-the-badge&label=Downloads&color=1F6FEB)](https://github.com/lewynj/Flickr/releases)
@@ -46,29 +46,90 @@ Tap the button below to download the latest **Flickr** Android APK, or browse al
 
 ## Highlights
 
-- **Real-Time Speed Gauge** — Custom animated gauge widget (`lib/ui/widgets/speed_gauge.dart`) displaying live download and upload throughput as tests run.
-- **Dual Measurement Backends** — Modular speed test engine (`lib/engine/`) supporting both **Cloudflare** and **NDT7** for flexible, accurate testing.
-- **Latency Probing & Stats** — Dedicated latency prober and statistical helpers for measuring response times and aggregating test results.
-- **Test History** — Built-in history screen (`lib/ui/history_screen.dart`) to review and compare past speed test runs.
-- **Configurable Settings** — Dedicated settings screen (`lib/ui/settings_screen.dart`) backed by structured state controllers and local stores (`lib/state/`).
-- **Command-Line Runner** — Includes a standalone Dart CLI script (`tool/speedtest_cli.dart`) for quick terminal diagnostics without launching the UI.
+- **Real-Time Speed Gauge** — Custom animated iOS-style gauge (`lib/ui/widgets/speed_gauge.dart`) tracking ~10 s sustained download and upload transfers live.
+- **Unbiased Measurement Backends** — Pure-Dart modular engine (`lib/engine/`) supporting **M-Lab NDT7** (default) and **Cloudflare** (selectable, with automatic fallback).
+- **Idle & Loaded Latency (Bufferbloat)** — 20 idle probes with server processing time subtracted via `Server-Timing`, plus active probing during transfer graded **A+ to F** to reflect real-world call and gaming responsiveness.
+- **Packet Loss & Network Metadata** — Reports TCP retransmission rates (M-Lab) or unanswered probes (Cloudflare), along with ISP, public IP, and server location.
+- **Private On-Device History** — Local test history (`lib/ui/history_screen.dart`) with averages and detailed per-run breakdowns — never uploaded or shared.
+- **Customizable Experience** — Clean settings screen (`lib/ui/settings_screen.dart`) with backend selection, **Mbps / MB/s** units, and **Light, Dark, or System** appearance.
+- **Standalone CLI Runner** — Run the exact same measurement engine directly from your terminal (`tool/speedtest_cli.dart`) without launching the Flutter UI.
 
 ---
 
 ## Speed Test Backends
 
-Switch between measurement backends directly inside the app settings.
+Most mainstream speed tests pick a server *inside your ISP's own network*, where traffic can be directly peered or prioritized. Flickr tests against independent infrastructure so results reflect your actual internet path. Switch backends anytime in **Settings**.
 
-| Backend | Source File | Role |
+| Backend | Source File | How It Works |
 | :--- | :--- | :--- |
-| **Cloudflare** | `lib/engine/cloudflare_backend.dart` | Throughput testing against Cloudflare endpoints |
-| **NDT7** | `lib/engine/ndt7_backend.dart` | Network Diagnostic Tool v7 speed measurement |
+| **[M-Lab NDT7](https://www.measurementlab.net/)** *(Default)* | `lib/engine/ndt7_backend.dart` | Open-source academic measurement platform hosted at neutral transit/IXP locations over WebSockets; ISPs cannot host or whitelist test servers. |
+| **[Cloudflare](https://speed.cloudflare.com/)** *(Fallback / Selectable)* | `lib/engine/cloudflare_backend.dart` | Real-world global edge network measured using 4 parallel HTTP streams, also used automatically if M-Lab is unavailable. |
 
 ---
 
 ## CLI Tool
 
-Run a speed test directly from your terminal using the included Dart utility:
+Run a speed test directly from your terminal using the included pure-Dart utility:
 
 ```bash
+# Run with default backend (M-Lab NDT7, 10s transfer)
 dart run tool/speedtest_cli.dart
+
+# Specify a backend and optional transfer duration (in seconds)
+dart run tool/speedtest_cli.dart mlab 10
+dart run tool/speedtest_cli.dart cloudflare 10
+```
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+- [Flutter SDK](https://docs.flutter.dev/get-started/install) (Dart SDK `^3.14.0`)
+- Android SDK / Android Studio (for Android builds) or Xcode (for iOS builds)
+
+### Run & Build
+
+```bash
+# Install dependencies
+flutter pub get
+
+# Run on a connected Android device or emulator
+flutter run
+
+# Build a release Android APK (build/app/outputs/flutter-apk/app-release.apk)
+flutter build apk --release
+
+# Build for iOS (macOS with Xcode)
+flutter build ios
+```
+
+### Project Structure
+
+```text
+lib/
+├── engine/                     # Pure Dart measurement engine (no Flutter dependency)
+│   ├── ndt7_backend.dart       # M-Lab NDT7 WebSocket client
+│   ├── cloudflare_backend.dart # Cloudflare multi-stream HTTP client + ISP lookup
+│   ├── latency_prober.dart     # Idle & loaded latency / bufferbloat probes
+│   ├── speed_test_engine.dart  # End-to-end test orchestrator
+│   ├── stats.dart              # Statistical & grading helpers
+│   └── models.dart             # Result, progress, and provider models
+├── state/                      # Settings, history stores, and test controller
+├── ui/                         # Cupertino screens and custom speed gauge widget
+│   ├── test_screen.dart
+│   ├── history_screen.dart
+│   ├── settings_screen.dart
+│   ├── style.dart
+│   └── widgets/speed_gauge.dart
+└── main.dart                   # App entry point
+tool/
+└── speedtest_cli.dart          # Terminal runner for the engine
+```
+
+---
+
+## License
+
+This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
