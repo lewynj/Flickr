@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'geo_lookup.dart';
 import 'stats.dart';
 
 typedef TransferProgress = void Function(double currentMbps, double progress);
@@ -20,6 +21,10 @@ abstract class SpeedBackend {
   String get name;
   String? get serverName;
   String? get serverLocation;
+  String? get serverHostOrg => null;
+  String? get serverIp => null;
+  double? get serverLat => null;
+  double? get serverLon => null;
 
   /// Discovers / prepares the server. Throws if unavailable.
   Future<void> prepare();
@@ -52,6 +57,10 @@ class Ndt7Backend implements SpeedBackend {
   Uri? _uploadUrl;
   String? _machine;
   String? _location;
+  String? _hostOrg;
+  String? _serverIp;
+  double? _serverLat;
+  double? _serverLon;
   final List<WebSocket> _open = [];
   bool _cancelled = false;
 
@@ -61,6 +70,14 @@ class Ndt7Backend implements SpeedBackend {
   String? get serverName => _machine;
   @override
   String? get serverLocation => _location;
+  @override
+  String? get serverHostOrg => _hostOrg;
+  @override
+  String? get serverIp => _serverIp;
+  @override
+  double? get serverLat => _serverLat;
+  @override
+  double? get serverLon => _serverLon;
 
   @override
   Future<void> prepare() async {
@@ -81,13 +98,36 @@ class Ndt7Backend implements SpeedBackend {
       _downloadUrl = Uri.parse(urls['wss:///ndt/v7/download'] as String);
       _uploadUrl = Uri.parse(urls['wss:///ndt/v7/upload'] as String);
       _machine = first['machine'] as String?;
+      final hostname =
+          (first['hostname'] as String?) ?? _downloadUrl?.host ?? _machine;
+
       final loc = first['location'] as Map<String, dynamic>?;
-      if (loc != null) {
-        _location = [
-          loc['city'],
-          loc['country'],
-        ].whereType<String>().where((s) => s.isNotEmpty).join(', ');
-      }
+      final locateCity = (loc?['city'] as String?)?.trim();
+      final locateCountry = (loc?['country'] as String?)?.trim();
+
+      // Enrich host geolocation (exact city, full country, coordinates, IXP/org).
+      final hostGeo = hostname != null
+          ? await GeoLookup.fetchForHost(
+              hostname,
+              timeout: const Duration(seconds: 3),
+            )
+          : null;
+
+      final metroCode = extractMlabMetroCode(_machine ?? hostname);
+      final city = (locateCity != null && locateCity.isNotEmpty)
+          ? locateCity
+          : (hostGeo?.city ??
+                (metroCode != null ? iataMetroCities[metroCode] : null));
+      final country = hostGeo?.country ?? locateCountry;
+      _location = formatLocationParts(
+        city: city,
+        country: country,
+        code: metroCode,
+      );
+      _hostOrg = hostGeo?.isp ?? hostGeo?.org;
+      _serverIp = hostGeo?.ip;
+      _serverLat = hostGeo?.latitude;
+      _serverLon = hostGeo?.longitude;
     } finally {
       client.close(force: true);
     }

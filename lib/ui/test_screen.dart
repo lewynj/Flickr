@@ -1,9 +1,12 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 
+import '../engine/cloudflare_backend.dart';
 import '../engine/models.dart';
 import '../state/stores.dart';
 import '../state/test_controller.dart';
 import 'style.dart';
+import 'widgets/activity_ratings_card.dart';
+import 'widgets/connection_route_card.dart';
 import 'widgets/speed_gauge.dart';
 
 class TestScreen extends StatelessWidget {
@@ -74,7 +77,11 @@ class TestScreen extends StatelessWidget {
             child: Column(
               children: [
                 const SizedBox(height: 12),
-                _Header(result: r, provider: settings.provider, phase: phase),
+                _Header(
+                  result: r,
+                  clientMeta: c.clientMeta,
+                  provider: settings.provider,
+                ),
                 const SizedBox(height: 24),
                 SpeedGauge(
                   mbps: phase == TestPhase.done
@@ -131,9 +138,18 @@ class TestScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 _LatencyCard(result: r),
-                const SizedBox(height: 28),
+                const SizedBox(height: 20),
                 _ActionButton(controller: c),
-                const SizedBox(height: 24),
+                const SizedBox(height: 20),
+                ConnectionRouteCard(
+                  provider: settings.provider,
+                  result: r,
+                  clientMeta: c.clientMeta,
+                  loadingMeta: c.loadingMeta,
+                ),
+                const SizedBox(height: 12),
+                ActivityRatingsCard(result: r),
+                const SizedBox(height: 28),
               ],
             ),
           ),
@@ -146,24 +162,24 @@ class TestScreen extends StatelessWidget {
 class _Header extends StatelessWidget {
   const _Header({
     required this.result,
+    required this.clientMeta,
     required this.provider,
-    required this.phase,
   });
 
   final SpeedTestResult? result;
+  final ConnectionMeta? clientMeta;
   final ServerProvider provider;
-  final TestPhase phase;
 
   @override
   Widget build(BuildContext context) {
     final r = result;
+    final isp = r?.isp ?? clientMeta?.isp;
     final server = r == null
         ? provider.label
         : [
             r.provider.label,
             r.serverLocation,
           ].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
-    final isp = r?.isp;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

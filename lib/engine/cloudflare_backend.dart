@@ -3,51 +3,112 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'geo_lookup.dart';
 import 'ndt7_backend.dart';
 import 'stats.dart';
 
-/// Connection metadata from Cloudflare (ISP, public IP, nearest colo).
+/// Connection metadata from Cloudflare and IP geolocation (ISP, ASN, public IP,
+/// user location, and nearest Cloudflare edge colo).
 class ConnectionMeta {
   const ConnectionMeta({
     this.isp,
+    this.asn,
     this.clientIp,
     this.city,
+    this.region,
     this.country,
+    this.clientLat,
+    this.clientLon,
     this.colo,
+    this.coloCity,
+    this.coloCountry,
+    this.coloLat,
+    this.coloLon,
   });
+
   final String? isp;
+  final int? asn;
   final String? clientIp;
   final String? city;
+  final String? region;
   final String? country;
+  final double? clientLat;
+  final double? clientLon;
   final String? colo;
+  final String? coloCity;
+  final String? coloCountry;
+  final double? coloLat;
+  final double? coloLon;
+
+  /// Human-friendly client location, e.g. "Santo Tomas, Calabarzon, Philippines".
+  String? get clientLocation =>
+      formatLocationParts(city: city, region: region, country: country);
+
+  /// Human-friendly Cloudflare edge location, e.g. "Hong Kong, HK (HKG)".
+  String? get serverLocation {
+    final cityName =
+        coloCity ??
+        (colo != null ? iataMetroCities[colo!.toUpperCase()] : null);
+    return formatLocationParts(
+      city: cityName,
+      country: coloCountry,
+      code: colo,
+    );
+  }
 
   static Future<ConnectionMeta?> fetch() async {
+    final cf = await _fetchCloudflareMeta();
+    // Look up the exact same IP that Cloudflare observed so IPv4 CGNAT vs IPv6
+    // geolocation never disagrees, while still getting the full ISP & country name.
+    final geo = await GeoLookup.fetch(
+      ip: cf?.clientIp,
+      timeout: const Duration(seconds: 4),
+    );
+    if (cf == null && geo == null) return null;
+
+    // Prefer ipwho.is ISP name when available (often cleaner than raw ASN orgs
+    // like "LCN_HOME Customer"), falling back to Cloudflare's asOrganization.
+    final isp = geo?.isp ?? cf?.isp ?? geo?.org;
+    final asn = cf?.asn ?? geo?.asn;
+    final clientIp = cf?.clientIp ?? geo?.ip;
+    final city = cf?.city ?? geo?.city;
+    final region = cf?.region ?? geo?.region;
+    final country = geo?.country ?? cf?.country ?? geo?.countryCode;
+    final clientLat = cf?.clientLat ?? geo?.latitude;
+    final clientLon = cf?.clientLon ?? geo?.longitude;
+
+    return ConnectionMeta(
+      isp: isp,
+      asn: asn,
+      clientIp: clientIp,
+      city: city,
+      region: region,
+      country: country,
+      clientLat: clientLat,
+      clientLon: clientLon,
+      colo: cf?.colo,
+      coloCity: cf?.coloCity,
+      coloCountry: cf?.coloCountry,
+      coloLat: cf?.coloLat,
+      coloLon: cf?.coloLon,
+    );
+  }
+
+  static Future<ConnectionMeta?> _fetchCloudflareMeta() async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
     try {
       final req = await client.getUrl(
         Uri.parse('https://speed.cloudflare.com/meta'),
       );
+      // speed.cloudflare.com/meta returns `{}` unless the Referer header is set.
+      req.headers.set(HttpHeaders.refererHeader, 'https://speed.cloudflare.com/');
       final res = await req.close().timeout(const Duration(seconds: 6));
       final body = await res.transform(utf8.decoder).join();
       final json = jsonDecode(body);
       if (json is! Map<String, dynamic> || json.isEmpty) {
-        // Fall back to the cf-meta-* headers on a zero byte download.
         return await _fromHeaders(client);
       }
-      String? s(String k) {
-        final v = json[k];
-        if (v is String && v.isNotEmpty) return v;
-        if (v is Map && v['iata'] is String) return v['iata'] as String;
-        return null;
-      }
-
-      return ConnectionMeta(
-        isp: s('asOrganization'),
-        clientIp: s('clientIp'),
-        city: s('city'),
-        country: s('country'),
-        colo: s('colo'),
-      );
+      return parseCloudflareMetaJson(json);
     } catch (_) {
       return null;
     } finally {
@@ -70,15 +131,66 @@ class ConnectionMeta {
       return null;
     }
 
-    final asn = h('asn');
+    final asnStr = h('asn');
+    final asn = asnStr != null ? int.tryParse(asnStr) : null;
     return ConnectionMeta(
       clientIp: h('ip'),
       city: h('city'),
       country: h('country'),
+      clientLat: double.tryParse(h('latitude') ?? ''),
+      clientLon: double.tryParse(h('longitude') ?? ''),
       colo: h('colo'),
-      isp: asn != null ? 'AS$asn' : null,
+      asn: asn,
+      isp: asnStr != null ? 'AS$asnStr' : null,
     );
   }
+}
+
+/// Parses the JSON returned by `https://speed.cloudflare.com/meta`.
+ConnectionMeta parseCloudflareMetaJson(Map<String, dynamic> json) {
+  String? s(Map<String, dynamic> m, String k) {
+    final v = m[k];
+    if (v is String && v.trim().isNotEmpty) return v.trim();
+    return null;
+  }
+
+  double? d(dynamic v) {
+    if (v is num) return v.toDouble();
+    if (v is String) return double.tryParse(v);
+    return null;
+  }
+
+  final coloRaw = json['colo'];
+  String? coloIata;
+  String? coloCity;
+  String? coloCountry;
+  double? coloLat;
+  double? coloLon;
+  if (coloRaw is String && coloRaw.trim().isNotEmpty) {
+    coloIata = coloRaw.trim();
+  } else if (coloRaw is Map<String, dynamic>) {
+    coloIata = s(coloRaw, 'iata');
+    coloCity = s(coloRaw, 'city');
+    coloCountry = s(coloRaw, 'cca2') ?? s(coloRaw, 'country');
+    coloLat = d(coloRaw['lat']);
+    coloLon = d(coloRaw['lon']);
+  }
+
+  return ConnectionMeta(
+    isp: s(json, 'asOrganization'),
+    asn: (json['asn'] as num?)?.toInt(),
+    clientIp: s(json, 'clientIp'),
+    city: s(json, 'city'),
+    region: s(json, 'region'),
+    country: s(json, 'country'),
+    clientLat: d(json['latitude']),
+    clientLon: d(json['longitude']),
+    colo: coloIata,
+    coloCity: coloCity,
+    coloCountry: coloCountry,
+    coloLat: coloLat,
+    coloLon: coloLon,
+  );
 }
 
 /// Multi-stream HTTP throughput test against speed.cloudflare.com.
@@ -89,6 +201,7 @@ class CloudflareBackend implements SpeedBackend {
   ConnectionMeta? meta;
   final List<HttpClient> _clients = [];
   bool _cancelled = false;
+  String? _resolvedIp;
 
   static const _base = 'https://speed.cloudflare.com';
 
@@ -96,13 +209,28 @@ class CloudflareBackend implements SpeedBackend {
   String get name => 'Cloudflare';
   @override
   String? get serverName =>
-      meta?.colo != null ? 'Cloudflare ${meta!.colo}' : 'Cloudflare';
+      meta?.colo != null ? 'speed.cloudflare.com (${meta!.colo})' : 'speed.cloudflare.com';
   @override
-  String? get serverLocation => meta?.colo;
+  String? get serverLocation => meta?.serverLocation ?? meta?.colo;
+  @override
+  String? get serverHostOrg =>
+      meta?.colo != null ? 'Cloudflare Edge · ${meta!.colo}' : 'Cloudflare Edge';
+  @override
+  String? get serverIp => _resolvedIp;
+  @override
+  double? get serverLat => meta?.coloLat;
+  @override
+  double? get serverLon => meta?.coloLon;
 
   @override
   Future<void> prepare() async {
     meta ??= await ConnectionMeta.fetch();
+    try {
+      final addrs = await InternetAddress.lookup(
+        'speed.cloudflare.com',
+      ).timeout(const Duration(seconds: 2));
+      if (addrs.isNotEmpty) _resolvedIp = addrs.first.address;
+    } catch (_) {}
   }
 
   HttpClient _newClient() {

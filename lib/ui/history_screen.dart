@@ -339,15 +339,54 @@ class ResultDetailScreen extends StatelessWidget {
                 row('Loss', '${formatPercent(r.lossPercent)} %'),
               ],
             ),
+            if (r.hasActivityRatings)
+              CupertinoListSection.insetGrouped(
+                header: const Text('EXPERIENCE RATINGS'),
+                children: [
+                  for (final rating in r.activityRatings)
+                    CupertinoListTile(
+                      leading: Icon(
+                        activityIcon(rating.kind),
+                        color: FlickrColors.tierColor(context, rating.tier),
+                        size: 20,
+                      ),
+                      title: Text(rating.title),
+                      subtitle: Text(rating.detail),
+                      additionalInfo: Text(
+                        rating.tier.label,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: FlickrColors.tierColor(context, rating.tier),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             CupertinoListSection.insetGrouped(
-              header: const Text('CONNECTION'),
+              header: const Text('YOU'),
               children: [
-                row('Server', r.provider.label),
-                if (r.serverName != null) row('Host', r.serverName!),
-                if (r.serverLocation != null)
-                  row('Location', r.serverLocation!),
-                if (r.isp != null) row('ISP', r.isp!),
+                if (r.clientLocation != null)
+                  row('Location', r.clientLocation!),
+                if (r.isp != null)
+                  row(
+                    'ISP',
+                    r.clientAsn != null ? '${r.isp!} (AS${r.clientAsn})' : r.isp!,
+                  ),
                 if (r.clientIp != null) row('IP address', r.clientIp!),
+              ],
+            ),
+            CupertinoListSection.insetGrouped(
+              header: const Text('TEST HOST'),
+              children: [
+                row('Provider', r.provider.label),
+                if (r.serverLocation != null)
+                  row('Host location', r.serverLocation!),
+                if (r.serverHostOrg != null)
+                  row('Host network', r.serverHostOrg!),
+                if (r.serverName != null) row('Hostname', r.serverName!),
+                if (r.serverIp != null) row('Host IP', r.serverIp!),
+                if (r.distanceKm != null)
+                  row('Distance', formatDistanceKm(r.distanceKm)),
                 row('Date', formatDate(r.timestamp)),
               ],
             ),

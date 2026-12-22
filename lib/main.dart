@@ -34,6 +34,12 @@ class _FlickrAppState extends State<FlickrApp> {
   );
 
   @override
+  void initState() {
+    super.initState();
+    _controller.refreshClientMeta();
+  }
+
+  @override
   void dispose() {
     _controller.dispose();
     super.dispose();

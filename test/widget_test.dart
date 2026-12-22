@@ -1,9 +1,13 @@
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flickr/engine/cloudflare_backend.dart';
+import 'package:flickr/engine/geo_lookup.dart';
 import 'package:flickr/engine/models.dart';
 import 'package:flickr/engine/ndt7_backend.dart';
 import 'package:flickr/engine/stats.dart';
 import 'package:flickr/main.dart';
 import 'package:flickr/state/stores.dart';
-import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flickr/ui/widgets/activity_ratings_card.dart';
+import 'package:flickr/ui/widgets/connection_route_card.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -41,6 +45,73 @@ void main() {
     });
   });
 
+  group('geolocation parsing', () {
+    test('parseIpWhoJson parses user and host metadata', () {
+      const sample = '''
+      {
+        "ip": "2001:4453:30c::1",
+        "success": true,
+        "country": "Philippines",
+        "country_code": "PH",
+        "region": "Calabarzon",
+        "city": "Santo Tomas",
+        "latitude": 14.1079,
+        "longitude": 121.1414,
+        "connection": {
+          "asn": 9299,
+          "org": "Philippine Long Distance Telephone Co.",
+          "isp": "Philippine Long Distance Telephone Co."
+        }
+      }
+      ''';
+      final geo = parseIpWhoJson(sample);
+      expect(geo, isNotNull);
+      expect(geo!.city, 'Santo Tomas');
+      expect(geo.formattedLocation, 'Santo Tomas, Calabarzon, Philippines');
+      expect(geo.isp, 'Philippine Long Distance Telephone Co.');
+      expect(geo.asn, 9299);
+    });
+
+    test('parseCloudflareMetaJson extracts client and colo coordinates', () {
+      final meta = parseCloudflareMetaJson({
+        'clientIp': '1.2.3.4',
+        'asn': 9299,
+        'asOrganization': 'LCN_HOME Customer',
+        'country': 'PH',
+        'city': 'Santo Tomas',
+        'region': 'Calabarzon',
+        'latitude': '14.1079',
+        'longitude': '121.14136',
+        'colo': {
+          'iata': 'HKG',
+          'city': 'Hong Kong',
+          'cca2': 'HK',
+          'lat': 22.3089,
+          'lon': 113.915,
+        },
+      });
+      expect(meta.clientLocation, 'Santo Tomas, Calabarzon, PH');
+      expect(meta.serverLocation, 'Hong Kong, HK (HKG)');
+      expect(meta.coloLat, closeTo(22.3089, 1e-4));
+    });
+
+    test('extractMlabMetroCode and formatLocationParts deduplicate cleanly', () {
+      expect(
+        extractMlabMetroCode('mlab3-mnl01.mlab-oti.measurement-lab.org'),
+        'MNL',
+      );
+      expect(
+        formatLocationParts(
+          city: 'Singapore',
+          region: 'Singapore',
+          country: 'Singapore',
+          code: 'SIN',
+        ),
+        'Singapore (SIN)',
+      );
+    });
+  });
+
   test('ndt7 measurement parsing', () {
     final m = parseNdt7Measurement(
       '{"TCPInfo":{"BytesSent":1000,"BytesRetrans":10,"BytesReceived":5}}',
@@ -52,24 +123,75 @@ void main() {
     expect(parseNdt7Measurement('{"AppInfo":{}}'), isNull);
   });
 
-  test('result JSON round-trip and bufferbloat grade', () {
+  test('result JSON round-trip, distance, bufferbloat, and activity ratings', () {
     final r = SpeedTestResult(
       timestamp: DateTime.utc(2026, 12, 21),
       provider: ServerProvider.mlab,
+      serverName: 'mlab3-mnl01.mlab-oti.measurement-lab.org',
+      serverLocation: 'Manila, Philippines (MNL)',
+      serverHostOrg: 'Advanced Science And Technology Institute',
+      serverIp: '2001:d18:0:35::37',
+      serverLat: 14.6042,
+      serverLon: 120.9822,
+      isp: 'Philippine Long Distance Telephone Co.',
+      clientLocation: 'Santo Tomas, Calabarzon, Philippines',
+      clientLat: 14.1079,
+      clientLon: 121.1414,
+      clientAsn: 9299,
       downloadMbps: 250,
       uploadMbps: 40,
       idlePingMs: 12,
-      downloadLoadedPingMs: 50,
-      uploadLoadedPingMs: 30,
+      idleJitterMs: 3,
+      downloadLoadedPingMs: 30,
+      uploadLoadedPingMs: 24,
+      lossPercent: 0.1,
     );
     final back = SpeedTestResult.fromJson(r.toJson());
     expect(back.downloadMbps, 250);
     expect(back.provider, ServerProvider.mlab);
-    expect(back.bufferbloatMs, 38);
-    expect(back.bufferbloatGrade, 'B');
+    expect(back.clientLocation, 'Santo Tomas, Calabarzon, Philippines');
+    expect(back.serverHostOrg, 'Advanced Science And Technology Institute');
+    expect(back.distanceKm, closeTo(57.8, 2.0));
+    expect(back.bufferbloatMs, 18);
+    expect(back.bufferbloatGrade, 'A');
+
+    final ratings = back.activityRatings;
+    expect(ratings.length, 5);
+    expect(
+      ratings.firstWhere((a) => a.kind == ActivityKind.gaming).tier,
+      ActivityTier.great,
+    );
+    expect(
+      ratings.firstWhere((a) => a.kind == ActivityKind.streaming).tier,
+      ActivityTier.great,
+    );
+    expect(
+      ratings.firstWhere((a) => a.kind == ActivityKind.videoCalls).tier,
+      ActivityTier.great,
+    );
   });
 
-  testWidgets('app shows the test screen and tabs', (tester) async {
+  test('activity ratings reflect poor connections accurately', () {
+    final slow = SpeedTestResult(
+      timestamp: DateTime.utc(2026, 12, 21),
+      provider: ServerProvider.cloudflare,
+      downloadMbps: 2.5,
+      uploadMbps: 0.8,
+      idlePingMs: 180,
+      idleJitterMs: 65,
+      downloadLoadedPingMs: 420,
+      uploadLoadedPingMs: 500,
+      lossPercent: 4.5,
+    );
+    final ratings = slow.activityRatings;
+    for (final a in ratings) {
+      expect(a.tier, ActivityTier.poor);
+    }
+  });
+
+  testWidgets('app shows route card, activity ratings, and tabs', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(
@@ -77,10 +199,63 @@ void main() {
     );
     expect(find.text('Flickr'), findsOneWidget);
     expect(find.text('Start Test'), findsOneWidget);
-    expect(find.text('History'), findsOneWidget);
+    expect(find.text('CONNECTION ROUTE'), findsOneWidget);
+    expect(find.text('EXPERIENCE RATINGS'), findsOneWidget);
+    expect(find.text('Gaming'), findsOneWidget);
+    expect(find.text('Streaming'), findsOneWidget);
+    expect(find.text('Video Calls'), findsOneWidget);
 
     await tester.tap(find.byIcon(CupertinoIcons.gear));
     await tester.pumpAndSettle();
     expect(find.text('TEST SERVER'), findsOneWidget);
+  });
+
+  testWidgets('route and activity cards render completed test results', (
+    tester,
+  ) async {
+    final result = SpeedTestResult(
+      timestamp: DateTime.utc(2026, 12, 21),
+      provider: ServerProvider.mlab,
+      serverLocation: 'Manila, Philippines (MNL)',
+      serverHostOrg: 'PREGINET',
+      serverLat: 14.6042,
+      serverLon: 120.9822,
+      isp: 'PLDT',
+      clientLocation: 'Santo Tomas, Philippines',
+      clientLat: 14.1079,
+      clientLon: 121.1414,
+      clientAsn: 9299,
+      downloadMbps: 120,
+      uploadMbps: 50,
+      idlePingMs: 15,
+      idleJitterMs: 4,
+      downloadLoadedPingMs: 28,
+      uploadLoadedPingMs: 32,
+      lossPercent: 0,
+    );
+
+    await tester.pumpWidget(
+      CupertinoApp(
+        home: CupertinoPageScaffold(
+          child: SingleChildScrollView(
+            child: Column(
+              children: [
+                ConnectionRouteCard(
+                  provider: ServerProvider.mlab,
+                  result: result,
+                ),
+                ActivityRatingsCard(result: result),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Santo Tomas, Philippines'), findsOneWidget);
+    expect(find.text('Manila, Philippines (MNL)'), findsOneWidget);
+    expect(find.text('~58 km'), findsOneWidget);
+    expect(find.text('4K UHD & HDR ready'), findsOneWidget);
+    expect(find.text('Great'), findsWidgets);
   });
 }

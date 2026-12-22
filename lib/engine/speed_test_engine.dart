@@ -69,7 +69,7 @@ class SpeedTestEngine {
         await backend.prepare();
       } catch (_) {
         _checkCancelled();
-        fallbackNote = 'M-Lab unavailable — using Cloudflare';
+        fallbackNote = 'M-Lab unavailable, using Cloudflare';
         backend = CloudflareBackend(meta: await metaFuture);
         await backend.prepare();
         result = result.copyWith(provider: ServerProvider.cloudflare);
@@ -84,8 +84,16 @@ class SpeedTestEngine {
     result = result.copyWith(
       serverName: backend.serverName,
       serverLocation: backend.serverLocation,
+      serverHostOrg: backend.serverHostOrg,
+      serverIp: backend.serverIp,
+      serverLat: backend.serverLat,
+      serverLon: backend.serverLon,
       isp: meta?.isp,
       clientIp: meta?.clientIp,
+      clientLocation: meta?.clientLocation,
+      clientLat: meta?.clientLat,
+      clientLon: meta?.clientLon,
+      clientAsn: meta?.asn,
     );
     emit(
       SpeedTestProgress(

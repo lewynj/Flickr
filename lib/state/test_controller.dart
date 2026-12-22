@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../engine/cloudflare_backend.dart';
 import '../engine/models.dart';
 import '../engine/ndt7_backend.dart';
 import '../engine/speed_test_engine.dart';
@@ -17,16 +18,36 @@ class TestController extends ChangeNotifier {
 
   SpeedTestEngine? _engine;
   StreamSubscription<SpeedTestProgress>? _sub;
+  bool _disposed = false;
 
   TestPhase phase = TestPhase.idle;
   double phaseProgress = 0;
   double gaugeMbps = 0;
   double? livePingMs;
   SpeedTestResult? result;
+  ConnectionMeta? clientMeta;
+  bool loadingMeta = false;
   String? message;
   String? error;
 
   bool get isRunning => phase.isRunning;
+
+  /// Prefetches the user's current ISP, IP, and location so the route card is
+  /// populated before the first test runs.
+  Future<void> refreshClientMeta() async {
+    if (loadingMeta || _disposed) return;
+    loadingMeta = true;
+    notifyListeners();
+    try {
+      final meta = await ConnectionMeta.fetch();
+      if (!_disposed && meta != null) {
+        clientMeta = meta;
+      }
+    } finally {
+      loadingMeta = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
 
   void start() {
     if (isRunning) return;
@@ -96,6 +117,7 @@ class TestController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _engine?.cancel();
     _sub?.cancel();
     super.dispose();

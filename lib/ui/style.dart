@@ -1,5 +1,6 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 
+import '../engine/models.dart';
 import '../state/stores.dart';
 
 /// Shared colours & formatting so every screen feels consistent.
@@ -22,7 +23,25 @@ class FlickrColors {
       resolve(c, CupertinoColors.tertiaryLabel);
   static Color fill(BuildContext c) =>
       resolve(c, CupertinoColors.tertiarySystemFill);
+
+  static Color tierColor(BuildContext context, ActivityTier tier) {
+    final c = switch (tier) {
+      ActivityTier.great => CupertinoColors.systemGreen,
+      ActivityTier.good => CupertinoColors.systemBlue,
+      ActivityTier.fair => CupertinoColors.systemOrange,
+      ActivityTier.poor => CupertinoColors.systemRed,
+    };
+    return resolve(context, c);
+  }
 }
+
+IconData activityIcon(ActivityKind kind) => switch (kind) {
+  ActivityKind.gaming => CupertinoIcons.gamecontroller_fill,
+  ActivityKind.streaming => CupertinoIcons.play_rectangle_fill,
+  ActivityKind.videoCalls => CupertinoIcons.videocam_fill,
+  ActivityKind.browsing => CupertinoIcons.globe,
+  ActivityKind.uploads => CupertinoIcons.cloud_upload_fill,
+};
 
 String formatSpeed(double? mbps, SpeedUnit unit) {
   if (mbps == null) return '—';
@@ -40,6 +59,14 @@ String formatMs(double? ms) {
 String formatPercent(double? p) {
   if (p == null) return '—';
   return p < 1 ? p.toStringAsFixed(2) : p.toStringAsFixed(1);
+}
+
+String formatDistanceKm(double? km) {
+  if (km == null) return '';
+  if (km < 1) return '< 1 km';
+  if (km < 100) return '~${km.toStringAsFixed(0)} km';
+  final rounded = (km / 10).round() * 10;
+  return '~$rounded km';
 }
 
 const _months = [

@@ -26,9 +26,21 @@ Future<void> main(List<String> args) async {
     }
     result = p.result;
   }
-  print('\nResult: ${result?.toJson()}');
-  print(
-    'Bufferbloat: ${result?.bufferbloatMs?.toStringAsFixed(1)} ms '
-    '(${result?.bufferbloatGrade})',
-  );
+  if (result != null) {
+    print('\nYou: ${result.clientLocation ?? 'Unknown'} (${result.isp ?? 'Unknown ISP'})');
+    print(
+      'Host: ${result.serverLocation ?? 'Unknown'} · '
+      '${result.serverHostOrg ?? result.serverName ?? result.provider.label}',
+    );
+    if (result.distanceKm != null) {
+      print('Distance: ~${result.distanceKm!.toStringAsFixed(0)} km');
+    }
+    print(
+      'Bufferbloat: ${result.bufferbloatMs?.toStringAsFixed(1)} ms '
+      '(${result.bufferbloatGrade})',
+    );
+    for (final rating in result.activityRatings) {
+      print('  ${rating.title.padRight(15)} ${rating.tier.label.padRight(6)} (${rating.detail})');
+    }
+  }
 }

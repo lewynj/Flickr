@@ -103,7 +103,7 @@ class SettingsScreen extends StatelessWidget {
                     footer: const Text(
                       'Flickr measures speed with long multi-second transfers to '
                       'independent servers, and reports latency under load '
-                      '(bufferbloat) — the number that decides how calls and '
+                      '(bufferbloat), the number that decides how calls and '
                       'games actually feel. Results stay on your device.',
                     ),
                     children: const [
